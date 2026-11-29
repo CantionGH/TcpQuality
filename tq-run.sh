@@ -7,7 +7,9 @@
 #   TQ_DIR                                工作目录，默认 /root/tq
 #   TQ_PROBE_GAP_MIN / TQ_PROBE_GAP_MAX  每次 TOS 探测前的随机间隔秒数，默认 60~120
 #   TQ_PROVINCE_GAP                       省与省之间的间隔秒数，默认 600
+#   TQ_UPLOAD=1                           按正常流程上传结果（默认 0，附加 --no-rank-upload）
 set -u
+export TERM="${TERM:-xterm}"
 
 TQ_DIR="${TQ_DIR:-/root/tq}"
 UPSTREAM_RAW="${UPSTREAM_RAW:-https://raw.githubusercontent.com/ibsgss/TcpQuality/main}"
@@ -25,6 +27,7 @@ prepare_core() {
     exit 1
   fi
   if ! command -v patch >/dev/null 2>&1; then
+    DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1 || true
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq patch >/dev/null 2>&1 || {
       echo "[X] 缺少 patch 且安装失败" >&2
       exit 1
@@ -39,9 +42,12 @@ prepare_core() {
 
 prepare_core
 
+upload_args=(--no-rank-upload)
+[ "${TQ_UPLOAD:-0}" = 1 ] && upload_args=()
+
 case "$mode" in
   check)
-    exec bash "$CORE" --no-rank-upload
+    exec bash "$CORE" "${upload_args[@]}"
     ;;
   speed)
     provinces=(-bj -sh -gd)
@@ -50,7 +56,7 @@ case "$mode" in
     for p in "${provinces[@]}"; do
       i=$((i + 1))
       echo "[*] ($i/$total) 测速省份 $p  $(date '+%F %T')"
-      bash "$CORE" --only-speedtest "$p" --no-rank-upload
+      bash "$CORE" --only-speedtest "$p" "${upload_args[@]}"
       if [ "$i" -lt "$total" ]; then
         echo "[*] 省间等待 ${PROVINCE_GAP}s"
         sleep "$PROVINCE_GAP"
