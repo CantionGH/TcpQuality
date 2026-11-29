@@ -1,18 +1,22 @@
 --- a/runTcpQuality-core.sh
 +++ b/runTcpQuality-core.sh
-@@ -5561,8 +5561,22 @@
+@@ -5561,8 +5561,26 @@
    } > "$debug_dir/${name}.meta.txt" 2>/dev/null || true
  }
  
-+# 魔改：每次 TOS 探测前随机等待，把高流量探测分散开，避免连续占满带宽被 VPS 限速/断网
-+# TQ_PROBE_GAP_MIN / TQ_PROBE_GAP_MAX 单位秒，默认 60~120
++# 魔改：探测之间固定等待（默认 60 秒），整个运行的第一次探测前不等，分散高流量探测
++# TQ_PROBE_GAP_MIN / TQ_PROBE_GAP_MAX 单位秒，默认 60 / 60
 +speedtest_probe_gap() {
-+  local min="${TQ_PROBE_GAP_MIN:-60}" max="${TQ_PROBE_GAP_MAX:-120}" gap
++  local min="${TQ_PROBE_GAP_MIN:-60}" max="${TQ_PROBE_GAP_MAX:-60}" gap seq=0
++  local state="${RESULT_DIR:-/tmp}/probe-gap-seq"
 +  [[ "$min" =~ ^[0-9]+$ ]] || min=60
-+  [[ "$max" =~ ^[0-9]+$ ]] || max=120
++  [[ "$max" =~ ^[0-9]+$ ]] || max=60
 +  [ "$max" -ge "$min" ] || max="$min"
++  [ -f "$state" ] && seq=$(cat "$state")
++  printf '%s' $((seq + 1)) > "$state"
++  [ "$seq" -eq 0 ] && return 0
 +  gap=$(( min + RANDOM % (max - min + 1) ))
-+  printf '\r  \033[2m测速间隔 %ss，避免连续占用带宽…\033[0m   ' "$gap" >&2
++  printf '\r  \033[2m测速间隔 %ss…\033[0m   ' "$gap" >&2
 +  sleep "$gap"
 +  printf '\r\033[2K' >&2
 +}
