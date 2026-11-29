@@ -1,0 +1,25 @@
+--- a/runTcpQuality-core.sh
++++ b/runTcpQuality-core.sh
+@@ -5561,8 +5561,22 @@
+   } > "$debug_dir/${name}.meta.txt" 2>/dev/null || true
+ }
+ 
++# 魔改：每次 TOS 探测前随机等待，把高流量探测分散开，避免连续占满带宽被 VPS 限速/断网
++# TQ_PROBE_GAP_MIN / TQ_PROBE_GAP_MAX 单位秒，默认 60~120
++speedtest_probe_gap() {
++  local min="${TQ_PROBE_GAP_MIN:-60}" max="${TQ_PROBE_GAP_MAX:-120}" gap
++  [[ "$min" =~ ^[0-9]+$ ]] || min=60
++  [[ "$max" =~ ^[0-9]+$ ]] || max=120
++  [ "$max" -ge "$min" ] || max="$min"
++  gap=$(( min + RANDOM % (max - min + 1) ))
++  printf '\r  \033[2m测速间隔 %ss，避免连续占用带宽…\033[0m   ' "$gap" >&2
++  sleep "$gap"
++  printf '\r\033[2K' >&2
++}
++
+ speedtest_run_probe() {
+   local probe_type="$1" output_file="$2" server_ip="$3"
++  speedtest_probe_gap
+   local before after nstat_retrans retrans start_bytes end_bytes start_packets end_packets packet_delta delta_bytes counter_enabled
+   local host key size timeout meta raw_file exit_code result parsed transfer_bytes partial_timeout probe_pid
+   local tcp_info_file tcp_info_available=0 tcp_info_retrans=0
