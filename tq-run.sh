@@ -7,6 +7,9 @@
 #   TQ_DIR                                工作目录，默认 /root/tq
 #   TQ_PROBE_GAP_MIN / TQ_PROBE_GAP_MAX  探测之间的间隔秒数，默认 60 / 60（未选其他测试时固定等待 1 分钟）
 #   TQ_UPLOAD=1                           按正常流程上传结果（默认 0，附加 --no-rank-upload）
+#   TQ_GAP_HOOK                           探测间隔内执行的小流量钩子；默认 tq-light.sh（ICMP 小包），设为空字符串可关闭
+#   TQ_NO_HOOK=1                          等同于 TQ_GAP_HOOK=""
+#   TQ_START_DELAY                        测速开始前的等待秒数（用于四台错开启动，默认 0）
 set -u
 export TERM="${TERM:-xterm}"
 
@@ -15,6 +18,11 @@ UPSTREAM_RAW="${UPSTREAM_RAW:-https://raw.githubusercontent.com/ibsgss/TcpQualit
 export TQ_PROBE_GAP_MIN="${TQ_PROBE_GAP_MIN:-60}"
 export TQ_PROBE_GAP_MAX="${TQ_PROBE_GAP_MAX:-60}"
 SCRIPT_DIR="$(dirname "$(readlink -f "$0")")"
+if [ "${TQ_NO_HOOK:-0}" = 1 ]; then
+  export TQ_GAP_HOOK=""
+elif [ -z "${TQ_GAP_HOOK+x}" ]; then
+  export TQ_GAP_HOOK="bash $SCRIPT_DIR/tq-light.sh"
+fi
 PATCH="${PATCH:-$SCRIPT_DIR/spread-speedtest.patch}"
 ORIG="$TQ_DIR/runTcpQuality-core.sh"
 CORE="$TQ_DIR/runTcpQuality-core-spread.sh"
@@ -50,6 +58,10 @@ case "$mode" in
     exec bash "$CORE" "${upload_args[@]}"
     ;;
   speed)
+    if [ "${TQ_START_DELAY:-0}" -gt 0 ] 2>/dev/null; then
+      echo "[*] 错开启动，等待 ${TQ_START_DELAY}s"
+      sleep "$TQ_START_DELAY"
+    fi
     echo "[*] 单线程测速（北京、上海、广东）开始 $(date '+%F %T')"
     bash "$CORE" --only-speedtest -bj -sh -gd "${upload_args[@]}"
     echo "[*] 完成 $(date '+%F %T')"

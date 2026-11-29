@@ -1,13 +1,15 @@
 --- a/runTcpQuality-core.sh
 +++ b/runTcpQuality-core.sh
-@@ -5561,8 +5561,26 @@
+@@ -5561,8 +5561,36 @@
    } > "$debug_dir/${name}.meta.txt" 2>/dev/null || true
  }
  
-+# 魔改：探测之间固定等待（默认 60 秒），整个运行的第一次探测前不等，分散高流量探测
++# 魔改：探测之间的间隔（默认 60 秒，首次探测前不等）。
++# TQ_GAP_HOOK 若设置，间隔内执行该命令（超时不超过间隔长度，输出走 stderr），剩余时间再 sleep。
++# 钩子可读取 TQ_PROBE_IP（下一次探测的目标 IP）。
 +# TQ_PROBE_GAP_MIN / TQ_PROBE_GAP_MAX 单位秒，默认 60 / 60
 +speedtest_probe_gap() {
-+  local min="${TQ_PROBE_GAP_MIN:-60}" max="${TQ_PROBE_GAP_MAX:-60}" gap seq=0
++  local probe_ip="${1:-}" min="${TQ_PROBE_GAP_MIN:-60}" max="${TQ_PROBE_GAP_MAX:-60}" gap seq=0 started used
 +  local state="${RESULT_DIR:-/tmp}/probe-gap-seq"
 +  [[ "$min" =~ ^[0-9]+$ ]] || min=60
 +  [[ "$max" =~ ^[0-9]+$ ]] || max=60
@@ -16,14 +18,22 @@
 +  printf '%s' $((seq + 1)) > "$state"
 +  [ "$seq" -eq 0 ] && return 0
 +  gap=$(( min + RANDOM % (max - min + 1) ))
-+  printf '\r  \033[2m测速间隔 %ss…\033[0m   ' "$gap" >&2
-+  sleep "$gap"
++  if [ -n "${TQ_GAP_HOOK:-}" ]; then
++    started=$(date +%s)
++    printf '\r  \033[2m测速间隔 %ss（间隔内执行小流量钩子）…\033[0m   ' "$gap" >&2
++    TQ_PROBE_IP="$probe_ip" timeout "$gap" bash -c "$TQ_GAP_HOOK" >&2 2>/dev/null || true
++    used=$(( $(date +%s) - started ))
++    [ "$used" -lt "$gap" ] && sleep $(( gap - used ))
++  else
++    printf '\r  \033[2m测速间隔 %ss…\033[0m   ' "$gap" >&2
++    sleep "$gap"
++  fi
 +  printf '\r\033[2K' >&2
 +}
 +
  speedtest_run_probe() {
    local probe_type="$1" output_file="$2" server_ip="$3"
-+  speedtest_probe_gap
++  speedtest_probe_gap "$server_ip"
    local before after nstat_retrans retrans start_bytes end_bytes start_packets end_packets packet_delta delta_bytes counter_enabled
    local host key size timeout meta raw_file exit_code result parsed transfer_bytes partial_timeout probe_pid
    local tcp_info_file tcp_info_available=0 tcp_info_retrans=0
